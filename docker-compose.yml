@@ -1,0 +1,54 @@
+# NSTC exam registration - three tiers in Docker Compose
+#   docker compose up -d --build   ->  http://<server-ip>/
+name: nstc
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nstc
+      POSTGRES_USER: nstc
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-nstc_lab_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nstc -d nstc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend-net]
+
+  backend:
+    build: ./app/backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: nstc
+      DB_USER: nstc
+      DB_PASSWORD: ${DB_PASSWORD:-nstc_lab_db}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-lab-admin-token}
+      APP_VERSION: ${APP_VERSION:-lab}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend-net, frontend-net]
+
+  frontend:
+    build: ./app/frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:3000
+    ports:
+      - "${WEB_PORT:-80}:8080"
+    depends_on:
+      - backend
+    networks: [frontend-net]
+
+volumes:
+  pgdata:
+
+# The database is only on backend-net, so the frontend cannot reach it directly.
+networks:
+  backend-net:
+  frontend-net:
